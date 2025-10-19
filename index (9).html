@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LA CHASSE AUX INFOS — Serious Game ClicRDV</title>
+  <style>
+    :root{
+      --bg:#0f172a;
+      --panel:#111827cc;
+      --card:#0b1229;
+      --accent:#22d3ee;
+      --accent-2:#a78bfa;
+      --good:#34d399;
+      --bad:#f87171;
+      --text:#e5e7eb;
+      --muted:#94a3b8;
+      --gold:#fbbf24;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Noto Sans, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--text); background: radial-gradient(1200px 600px at 10% -10%, #1e293b 10%, transparent 70%),
+                          radial-gradient(1000px 600px at 110% 10%, #111827 10%, transparent 70%),
+                          linear-gradient(180deg, #0b1022, #0f172a 60%);
+      overflow-x:hidden;
+    }
+    header{
+      padding:28px 20px 16px; text-align:center; position:sticky; top:0; z-index:10; backdrop-filter: blur(8px);
+      background: linear-gradient(180deg, #0b1022ee 0%, #0b102200 100%);
+      border-bottom:1px solid #1f2a44;
+    }
+    .title{font-size: clamp(24px, 3.6vw, 42px); font-weight:800; letter-spacing:.5px}
+    .subtitle{color:var(--muted); margin-top:6px}
+    .wrap{max-width:1100px; margin:20px auto 120px; padding: 0 16px}
+    .hud{ display:grid; grid-template-columns: 1fr auto; gap:10px; align-items:center; margin:14px 0 22px }
+    .progress{height:12px; background:#142042; border-radius:999px; overflow:hidden; position:relative}
+    .progress>span{position:absolute; inset:0; width:0%; background:linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow:0 0 20px #22d3ee80 inset; transition:width .4s ease}
+    .hud .stats{font-variant-numeric: tabular-nums; color:#cbd5e1}
+    .map{ position:relative; margin:30px 0 24px; padding:24px; border-radius:18px; background:linear-gradient(180deg, #0a1229, #0a1022);
+      border:1px solid #1c2546; box-shadow: 0 20px 50px #0004 inset, 0 10px 30px #0006; }
+    .map .path{position:relative; height:6px; background:#162251; border-radius:999px; box-shadow:0 0 0 1px #1d2650 inset}
+    .map .dot{position:absolute; top:50%; transform: translateY(-50%); width:22px; height:22px; border-radius:50%; background:#0b1229; border:1px solid #203171; display:grid; place-items:center; color:#94a3b8; font-size:12px}
+    .map .dot.done{background: radial-gradient(circle at 30% 30%, #0b1229, #0b162f); border-color:#1fa2af; color:#86efac; box-shadow:0 0 0 2px #1b2e5a, 0 0 0 6px #0b1229}
+    .map .dot.active{border-color:var(--gold); color:var(--gold); box-shadow:0 0 0 2px #42330b, 0 0 24px #f59e0b50}
+    .card{ background: linear-gradient(180deg, #0b1229, #0a1024);
+      border:1px solid #1e2b52; border-radius:18px; padding:20px; box-shadow: 0 10px 30px #0008; display:grid; gap:14px }
+    .kicker{font-size:12px; letter-spacing:1px; text-transform:uppercase; color:#94a3b8}
+    .question{font-size: clamp(18px, 2.5vw, 26px); font-weight:700}
+    .options{ display:grid; gap:10px; margin-top:6px }
+    .option{ display:flex; align-items:center; gap:10px; padding:12px; border:1px solid #213066; border-radius:12px; background:#0b132f; cursor:pointer }
+    .option input{ accent-color:#22d3ee; width:18px; height:18px }
+    .controls{display:flex; flex-wrap:wrap; gap:10px; margin-top:6px}
+    button{
+      border:0; padding:12px 16px; border-radius:12px; background:linear-gradient(90deg, var(--accent), var(--accent-2)); color:#0a0f1f; font-weight:800; letter-spacing:.3px;
+      cursor:pointer; transition: transform .04s ease, filter .2s;
+    }
+    button:hover{filter:brightness(1.05)}
+    button:active{transform:translateY(1px)}
+    .btn-secondary{background:#0b132f; color:#e5e7eb; border:1px solid #213066}
+    .feedback{font-size:14px}
+    .ok{color:var(--good)}
+    .ko{color:var(--bad)}
+    .footer{margin-top:6px; display:flex; gap:10px; flex-wrap:wrap}
+    .hidden{display:none !important}
+    .confetti{position:fixed; inset:0; pointer-events:none}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">🏴‍☠️ LA CHASSE AUX INFOS — <em>ClicRDV</em></div>
+    <div class="subtitle">Manipule la plateforme, trouve chaque élément demandé, puis choisis la bonne localisation. Chaque bonne réponse déverrouille l’étape suivante.</div>
+  </header>
+
+  <div class="wrap">
+    <section class="hud">
+      <div class="progress" aria-label="progression"><span id="bar"></span></div>
+      <div class="stats"><span id="count">0</span>/20 étapes</div>
+    </section>
+
+    <section class="map" aria-label="carte du parcours">
+      <div class="path" id="path"></div>
+    </section>
+
+    <section class="card" id="taskCard" aria-live="polite">
+      <div class="kicker">Étape <span id="stepNum">1</span></div>
+      <div class="question" id="question">…</div>
+      <div class="options" id="options"></div>
+      <div class="controls">
+        <button id="validate">Valider</button>
+        <button id="reset" class="btn-secondary">Recommencer</button>
+      </div>
+      <div class="feedback" id="feedback"></div>
+    </section>
+
+    <section class="card hidden" id="finish">
+      <div class="question">🎉 Trésor trouvé !</div>
+      <p>Bravo, tu as complété le parcours. Télécharge maintenant le tableau des <strong>bonnes réponses</strong> en PDF.</p>
+      <div class="controls">
+        <button id="downloadPdf">Télécharger le tableau (PDF)</button>
+        <button id="restart" class="btn-secondary">Refaire l’aventure</button>
+      </div>
+    </section>
+  </div>
+
+  <canvas class="confetti" id="confetti"></canvas>
+
+  <script>
+    // Données (réponses correctes exactes) + distracteurs
+    const ITEMS = [
+      {n:1,  name:"Le bouton Connexion Pro", options:[
+        "Page d'accueil en haut à droite",
+        "Page d'accueil en bas à gauche",
+        "Dans le menu Aide",
+        "Dans le pied de page"
+      ], correct:0},
+      {n:2,  name:"Le menu principal de l’agenda", options:[
+        "Barre supérieure après connexion",
+        "Onglet Diffusion",
+        "Pied de page",
+        "Fenêtre de support"
+      ], correct:0},
+      {n:3,  name:"La création d’un RDV", options:[
+        "Cliquer sur une case libre dans l’agenda",
+        "Cliquer sur le logo ClicRDV",
+        "Aide > Nouveau RDV",
+        "Statistiques > Ajouter"
+      ], correct:0},
+      {n:4,  name:"La fiche client", options:[
+        "Lors de la création d’un RDV",
+        "Dans Diffusion > Clients",
+        "Aide > Fiche",
+        "Page d’accueil > Clients"
+      ], correct:0},
+      {n:5,  name:"Le bouton « Aujourd’hui »", options:[
+        "Dans l’agenda, pour revenir à la date du jour",
+        "Diffusion > Paramètres",
+        "Aide > Tutoriels",
+        "Statistiques > Vue du jour"
+      ], correct:0},
+      {n:6,  name:"Le calendrier interactif", options:[
+        "Menu « Choisir date »",
+        "Aide > Calendrier",
+        "Pied de page > Calendrier",
+        "Statistiques > Filtre date"
+      ], correct:0},
+      {n:7,  name:"La modification d’un RDV", options:[
+        "Clic droit sur un RDV existant",
+        "Logo ClicRDV > Modifier",
+        "Aide > Modifier RDV",
+        "Diffusion > Modifier RDV"
+      ], correct:0},
+      {n:8,  name:"La suppression d’un RDV", options:[
+        "Menu contextuel d’un RDV",
+        "Statistiques > Supprimer",
+        "Aide > Supprimer",
+        "Page d’accueil > Supprimer"
+      ], correct:0},
+      {n:9,  name:"Créer une indisponibilité", options:[
+        "Menu « Personnaliser mon agenda »",
+        "Aide > Indisponibilité",
+        "Onglet Diffusion",
+        "Statistiques > Filtre"
+      ], correct:0},
+      {n:10, name:"Paramétrer les horaires d’ouverture", options:[
+        "Onglet « Internet » > « Ouverture à Internet »",
+        "Aide > Horaires",
+        "Statistiques > Horaires",
+        "Page d’accueil > Paramètres"
+      ], correct:0},
+      {n:11, name:"Module de prise de RDV en ligne", options:[
+        "Onglet « Diffusion »",
+        "Onglet Internet",
+        "Aide > Modules",
+        "Statistiques > Widgets"
+      ], correct:0},
+      {n:12, name:"SMS de rappel automatique", options:[
+        "Paramètres de notifications",
+        "Statistiques > Alertes",
+        "Diffusion > SMS",
+        "Aide > SMS"
+      ], correct:0},
+      {n:13, name:"Email de confirmation", options:[
+        "Paramètres de notifications",
+        "Aide > Email",
+        "Diffusion > Email",
+        "Statistiques > Export"
+      ], correct:0},
+      {n:14, name:"Base de données clients (CRM)", options:[
+        "Fiche client + CRM intégré",
+        "Diffusion > CRM",
+        "Aide > CRM",
+        "Statistiques > Clients"
+      ], correct:0},
+      {n:15, name:"Tableau de bord de performance", options:[
+        "Menu « Statistiques » ou « Tableau de bord »",
+        "Page d’accueil > Tableau",
+        "Aide > Tableau",
+        "Diffusion > Rapports"
+      ], correct:0},
+      {n:16, name:"Synchronisation Google Calendar", options:[
+        "Paramètres de l’agenda",
+        "Aide > Google",
+        "Statistiques > Calendrier",
+        "Diffusion > Intégrations"
+      ], correct:0},
+      {n:17, name:"Partage d’agenda entre collaborateurs", options:[
+        "Menu « Ma boîte à outils »",
+        "Page d’accueil > Partage",
+        "Aide > Partage",
+        "Statistiques > Partage"
+      ], correct:0},
+      {n:18, name:"Personnaliser l’interface de réservation", options:[
+        "Paramètres > Personnalisation",
+        "Aide > Thèmes",
+        "Statistiques > Thèmes",
+        "Diffusion > Couleurs"
+      ], correct:0},
+      {n:19, name:"Diffusion sur PagesJaunes", options:[
+        "Onglet « Diffusion »",
+        "Paramètres > Internet",
+        "Aide > Annuaires",
+        "Statistiques > Référencement"
+      ], correct:0},
+      {n:20, name:"Support client ClicRDV", options:[
+        "Menu « Aide » ou site d’assistance Solocal",
+        "Menu Statistiques",
+        "Page Diffusion",
+        "Pied de page > Mentions légales"
+      ], correct:0}
+    ];
+
+    // Persistance (v3)
+    const STORAGE_KEY = 'clicrdv_chasse_infos_mcq_v3';
+    const state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    let step = Number.isInteger(state.step) ? state.step : 0;
+    let answers = Array.isArray(state.answers) ? state.answers : [];
+
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify({step, answers})); }
+    function reset(){ step = 0; answers = []; save(); render(); }
+
+    // UI refs
+    const bar = document.getElementById('bar');
+    const count = document.getElementById('count');
+    const pathEl = document.getElementById('path');
+    const taskCard = document.getElementById('taskCard');
+    const stepNum = document.getElementById('stepNum');
+    const question = document.getElementById('question');
+    const optionsEl = document.getElementById('options');
+    const validateBtn = document.getElementById('validate');
+    const feedback = document.getElementById('feedback');
+    const resetBtn = document.getElementById('reset');
+    const finish = document.getElementById('finish');
+    const downloadPdfBtn = document.getElementById('downloadPdf');
+    const restartBtn = document.getElementById('restart');
+
+    // Map
+    function buildMap(){
+      pathEl.innerHTML = '';
+      const steps = ITEMS.length;
+      for(let i=0;i<steps;i++){
+        const dot = document.createElement('div');
+        dot.className = 'dot' + (i < step ? ' done' : i === step ? ' active' : '');
+        dot.style.left = ((i/(steps-1))*100) + '%';
+        dot.title = `Étape ${i+1}`;
+        dot.textContent = i<step ? '✓' : (i+1);
+        pathEl.appendChild(dot);
+      }
+    }
+    window.addEventListener('resize', buildMap);
+
+    let shuffleMap = []; // display index -> original index
+
+    function render(){
+      buildMap();
+      const progress = Math.round((step/ITEMS.length)*100);
+      bar.style.width = progress + '%';
+      count.textContent = step;
+
+      if(step >= ITEMS.length){
+        taskCard.classList.add('hidden');
+        finish.classList.remove('hidden');
+        launchConfetti();
+        return;
+      } else {
+        taskCard.classList.remove('hidden');
+        finish.classList.add('hidden');
+      }
+
+      const it = ITEMS[step];
+      stepNum.textContent = it.n;
+      question.textContent = `Trouve : ${it.name}`;
+
+      // options (shuffle)
+      optionsEl.innerHTML = '';
+      const idxs = [0,1,2,3];
+      for(let i=idxs.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [idxs[i], idxs[j]] = [idxs[j], idxs[i]];
+      }
+      shuffleMap = idxs.slice();
+      idxs.forEach((origIdx, displayIdx)=>{
+        const id = `opt_${step}_${displayIdx}`;
+        const label = document.createElement('label');
+        label.className = 'option';
+        label.htmlFor = id;
+        const input = document.createElement('input');
+        input.type = 'radio'; input.name = 'opts'; input.id = id; input.value = String(displayIdx);
+        const span = document.createElement('span');
+        span.textContent = it.options[origIdx];
+        label.appendChild(input); label.appendChild(span);
+        optionsEl.appendChild(label);
+      });
+
+      feedback.textContent = '';
+    }
+
+    // Confetti
+    const confettiCanvas = document.getElementById('confetti');
+    const ctx = confettiCanvas.getContext('2d');
+    function resizeCanvas(){ confettiCanvas.width = innerWidth; confettiCanvas.height = innerHeight; }
+    window.addEventListener('resize', resizeCanvas); resizeCanvas();
+    function launchConfetti(){
+      const parts = Array.from({length: 180}, () => ({
+        x: Math.random()*confettiCanvas.width,
+        y: -20 - Math.random()*80,
+        r: 3+Math.random()*4,
+        vy: 2+Math.random()*3,
+        vx: -1 + Math.random()*2,
+        a: Math.random()*Math.PI,
+        va: -0.1 + Math.random()*0.2
+      }));
+      const start = performance.now();
+      (function anim(t){
+        const elapsed = t - start;
+        ctx.clearRect(0,0,confettiCanvas.width, confettiCanvas.height);
+        parts.forEach(p=>{
+          p.x += p.vx; p.y += p.vy; p.a += p.va;
+          ctx.save();
+          ctx.translate(p.x,p.y); ctx.rotate(p.a);
+          ctx.fillStyle = ['#22d3ee','#a78bfa','#fbbf24','#34d399'][p.y%4];
+          ctx.fillRect(-p.r, -p.r, p.r*2, p.r*2);
+          ctx.restore();
+        });
+        if(elapsed < 8000){ requestAnimationFrame(anim); }
+      })(start);
+    }
+
+    // Events
+    validateBtn.addEventListener('click', () => {
+      const selected = document.querySelector('input[name="opts"]:checked');
+      if(!selected){ feedback.innerHTML = '❗ Choisis une option.'; return; }
+      const displayIdx = Number(selected.value);
+      const originalIdx = shuffleMap[displayIdx];
+      const it = ITEMS[step];
+      const ok = originalIdx === it.correct;
+      const stamp = new Date().toISOString();
+      const chosenText = it.options[originalIdx];
+      answers[step] = { n: it.n, item: it.name, chosen: chosenText, correct: ok, correctOption: it.options[it.correct], timestamp: stamp };
+      if(ok){
+        feedback.innerHTML = `✅ <span class="ok">Correct !</span> Étape suivante déverrouillée.`;
+        step++; save();
+        setTimeout(render, 450);
+      }else{
+        feedback.innerHTML = `❌ <span class="ko">Mince !</span> Essaie encore.`;
+      }
+    });
+
+    resetBtn.addEventListener('click', reset);
+    restartBtn && restartBtn.addEventListener('click', reset);
+
+    // --- Génération PDF minimaliste (sans librairie) ---
+    function generatePDF(correctRows){
+      // Page A4 portrait (595 x 842 points)
+      const lines = [];
+      const marginLeft = 50;
+      let y = 800;
+      const lineStep = 18;
+
+      function esc(str){
+        return String(str).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+      }
+
+      // Titre
+      lines.push('BT /F1 18 Tf ' + marginLeft + ' ' + y + ' Td (LA CHASSE AUX INFOS — ClicRDV) Tj ET');
+      y -= 28;
+      const date = new Date().toISOString().slice(0,10);
+      lines.push('BT /F1 10 Tf ' + marginLeft + ' ' + y + ' Td (Tableau des bonnes reponses — ' + esc(date) + ') Tj ET');
+      y -= 24;
+
+      // En-têtes
+      lines.push('BT /F1 12 Tf ' + marginLeft + ' ' + y + ' Td (N°) Tj ET');
+      lines.push('BT /F1 12 Tf ' + (marginLeft+30) + ' ' + y + ' Td (Item) Tj ET');
+      lines.push('BT /F1 12 Tf ' + (marginLeft+300) + ' ' + y + ' Td (Bonne reponse) Tj ET');
+      y -= 12;
+      lines.push('BT /F1 12 Tf ' + marginLeft + ' ' + y + ' Td (__________________________________________) Tj ET');
+      y -= 16;
+
+      for(const r of correctRows){
+        if(y < 60){ // nouvelle page: (simple: on arrête ici pour version minimale, ou on remonte)
+          break; // version simple: une page
+        }
+        lines.push('BT /F1 11 Tf ' + marginLeft + ' ' + y + ' Td (' + esc(r.n) + ') Tj ET');
+        lines.push('BT /F1 11 Tf ' + (marginLeft+30) + ' ' + y + ' Td (' + esc(r.item).slice(0,60) + ') Tj ET');
+        lines.push('BT /F1 11 Tf ' + (marginLeft+300) + ' ' + y + ' Td (' + esc(r.correctOption).slice(0,60) + ') Tj ET');
+        y -= lineStep;
+      }
+
+      const contentStream = lines.join('\n');
+
+      // Construire un PDF minimal
+      const objects = [];
+      const xref = [];
+      function addObject(str){
+        const prevLen = objects.reduce((a,b)=>a+b.length, 0);
+        xref.push(prevLen);
+        objects.push(str);
+      }
+
+      // 1. Catalog
+      addObject('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+      // 2. Pages
+      addObject('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+      // 3. Page
+      addObject('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n');
+      // 4. Contents
+      const stream = contentStream;
+      addObject('4 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream\nendobj\n');
+      // 5. Font
+      addObject('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n');
+
+      // Assemble
+      let pdf = '%PDF-1.4\n';
+      const offsets = [];
+      let pos = pdf.length;
+      for(const i in objects){
+        offsets.push(pos);
+        pdf += objects[i];
+        pos = pdf.length;
+      }
+      const xrefStart = pdf.length;
+      pdf += 'xref\n0 ' + (objects.length+1) + '\n';
+      pdf += '0000000000 65535 f \n';
+      for(const off of offsets){
+        pdf += (String(off).padStart(10,'0')) + ' 00000 n \n';
+      }
+      pdf += 'trailer\n<< /Size ' + (objects.length+1) + ' /Root 1 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF';
+
+      const blob = new Blob([pdf], {type:'application/pdf'});
+      return blob;
+    }
+
+    function buildCorrectRows(){
+      // On préfère s'appuyer sur la définition des ITEMS (source de vérité)
+      return ITEMS.map(it => ({ n: it.n, item: it.name, correctOption: it.options[it.correct] }));
+    }
+
+    function downloadPDF(){
+      const rows = buildCorrectRows();
+      const blob = generatePDF(rows);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const date = new Date().toISOString().slice(0,10);
+      a.href = url;
+      a.download = 'chasse_infos_clicrdv_bonnes_reponses_' + date + '.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    downloadPdfBtn && downloadPdfBtn.addEventListener('click', downloadPDF);
+
+    // Init
+    render();
+  </script>
+</body>
+</html>
